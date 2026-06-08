@@ -1,0 +1,224 @@
+#!/usr/bin/env python3
+"""Small TAFFISH convenience CLI for the upstream Logomaker Python API."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from pathlib import Path
+
+os.environ.setdefault("MPLBACKEND", "Agg")
+
+import importlib.metadata as metadata
+
+import logomaker as lm
+import matplotlib
+
+matplotlib.use("Agg", force=True)
+import matplotlib.pyplot as plt
+import pandas as pd
+
+
+VERSION = metadata.version("logomaker")
+DNA = set("ACGT")
+RNA = set("ACGU")
+PROTEIN = set("ACDEFGHIKLMNPQRSTVWY")
+
+
+def parse_figsize(value: str) -> tuple[float, float]:
+    try:
+        width, height = value.lower().replace("x", ",").split(",", 1)
+        return float(width), float(height)
+    except Exception as exc:  # pragma: no cover - argparse displays this.
+        raise argparse.ArgumentTypeError("expected WIDTH,HEIGHT, for example 8,2.5") from exc
+
+
+def open_text(path: str):
+    if path == "-":
+        return sys.stdin
+    return open(path, "r", encoding="utf-8")
+
+
+def ensure_parent(path: str) -> None:
+    parent = Path(path).expanduser().resolve().parent
+    parent.mkdir(parents=True, exist_ok=True)
+
+
+def infer_color_scheme(columns: list[str], requested: str | None) -> str | None:
+    if requested and requested != "auto":
+        return requested
+    chars = {c.upper() for c in columns}
+    if chars and (chars <= DNA or chars <= RNA):
+        return "classic"
+    if chars and chars <= PROTEIN:
+        return "chemistry"
+    return "gray"
+
+
+def read_matrix(path: str) -> pd.DataFrame:
+    with open_text(path) as handle:
+        df = pd.read_csv(handle, sep="\t", comment="#")
+    if df.empty:
+        raise SystemExit("input matrix has no rows")
+
+    first = str(df.columns[0])
+    if first.lower() in {"pos", "position", "index"} or len(first) != 1:
+        df = df.set_index(first)
+
+    df.index = [int(x) for x in df.index]
+    df.columns = [str(c) for c in df.columns]
+    if not all(len(c) == 1 for c in df.columns):
+        raise SystemExit("matrix columns after the optional position column must be single characters")
+    return df
+
+
+def read_fasta_alignment(path: str) -> list[str]:
+    sequences: list[str] = []
+    current: list[str] = []
+    with open_text(path) as handle:
+        for raw in handle:
+            line = raw.strip()
+            if not line:
+                continue
+            if line.startswith(">"):
+                if current:
+                    sequences.append("".join(current).upper())
+                    current = []
+                continue
+            current.append(line)
+    if current:
+        sequences.append("".join(current).upper())
+    if not sequences:
+        raise SystemExit("alignment contains no sequences")
+
+    lengths = {len(seq) for seq in sequences}
+    if len(lengths) != 1:
+        raise SystemExit("all alignment sequences must have the same length")
+    return sequences
+
+
+def render_logo(df: pd.DataFrame, args: argparse.Namespace) -> None:
+    ensure_parent(args.output)
+    fig, ax = plt.subplots(figsize=args.figsize)
+    lm.Logo(
+        df,
+        ax=ax,
+        color_scheme=infer_color_scheme(list(df.columns), args.color_scheme),
+        stack_order=args.stack_order,
+        center_values=args.center_values,
+        show_spines=args.show_spines,
+    )
+    ax.set_xlabel(args.xlabel)
+    ax.set_ylabel(args.ylabel)
+    if args.title:
+        ax.set_title(args.title)
+    fig.tight_layout()
+    fig.savefig(args.output, dpi=args.dpi)
+    plt.close(fig)
+
+
+def cmd_matrix(args: argparse.Namespace) -> int:
+    df = read_matrix(args.input)
+    if args.to_type:
+        if not args.matrix_type:
+            raise SystemExit("--matrix-type is required when --to-type is used")
+        df = lm.transform_matrix(
+            df,
+            from_type=args.matrix_type,
+            to_type=args.to_type,
+            pseudocount=args.pseudocount,
+        )
+    render_logo(df, args)
+    return 0
+
+
+def cmd_alignment(args: argparse.Namespace) -> int:
+    sequences = read_fasta_alignment(args.input)
+    df = lm.alignment_to_matrix(
+        sequences,
+        to_type=args.to_type,
+        characters_to_ignore=args.characters_to_ignore,
+        pseudocount=args.pseudocount,
+    )
+    render_logo(df, args)
+    return 0
+
+
+def cmd_demo(args: argparse.Namespace) -> int:
+    ensure_parent(args.output)
+    fig = lm.demo(args.name)
+    fig.set_size_inches(*args.figsize)
+    fig.tight_layout()
+    fig.savefig(args.output, dpi=args.dpi)
+    plt.close(fig)
+    return 0
+
+
+def add_render_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("-o", "--output", required=True, help="Output figure path: .png, .pdf, .svg, or any matplotlib-supported format.")
+    parser.add_argument("--figsize", type=parse_figsize, default=(8.0, 2.5), metavar="W,H", help="Figure size in inches [8,2.5].")
+    parser.add_argument("--dpi", type=int, default=160, help="DPI for raster outputs [160].")
+    parser.add_argument("--color-scheme", default="auto", help="Logomaker color scheme, matplotlib color, or 'auto' [auto].")
+    parser.add_argument("--stack-order", choices=["big_on_top", "small_on_top", "fixed"], default="big_on_top", help="Character stack ordering [big_on_top].")
+    parser.add_argument("--center-values", action="store_true", help="Center values in each row before rendering.")
+    parser.add_argument("--show-spines", action="store_true", help="Draw the full axis box around the logo.")
+    parser.add_argument("--title", default=None, help="Optional plot title.")
+    parser.add_argument("--xlabel", default="position", help="X-axis label [position].")
+    parser.add_argument("--ylabel", default="height", help="Y-axis label [height].")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="logomaker",
+        description="Create sequence logos with Logomaker and matplotlib.",
+    )
+    parser.add_argument("--version", action="version", version=f"logomaker {VERSION}")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    matrix = sub.add_parser(
+        "matrix",
+        help="Render a logo from a TSV matrix.",
+        description="Render a logo from a TSV matrix.",
+    )
+    matrix.add_argument("-i", "--input", required=True, help="TSV matrix path, or '-' for stdin. Columns are characters; optional first column may be pos/position/index.")
+    matrix.add_argument("--matrix-type", choices=["counts", "probability", "weight", "information"], default=None, help="Input matrix type for optional transformation.")
+    matrix.add_argument("--to-type", choices=["counts", "probability", "weight", "information"], default=None, help="Transform matrix to this type before rendering.")
+    matrix.add_argument("--pseudocount", type=float, default=1.0, help="Pseudocount for counts-to-probability transformations [1.0].")
+    add_render_args(matrix)
+    matrix.set_defaults(func=cmd_matrix)
+
+    alignment = sub.add_parser(
+        "alignment",
+        help="Render a logo from an aligned FASTA file.",
+        description="Render a logo from an aligned FASTA file.",
+    )
+    alignment.add_argument("-i", "--input", required=True, help="Aligned FASTA path, or '-' for stdin.")
+    alignment.add_argument("--to-type", choices=["counts", "probability", "weight", "information"], default="information", help="Matrix type produced from alignment [information].")
+    alignment.add_argument("--characters-to-ignore", default=".-", help="Characters ignored in aligned sequences [.-].")
+    alignment.add_argument("--pseudocount", type=float, default=1.0, help="Pseudocount for counts-to-probability transformations [1.0].")
+    add_render_args(alignment)
+    alignment.set_defaults(func=cmd_alignment)
+
+    demo = sub.add_parser(
+        "demo",
+        help="Render an upstream Logomaker demo figure.",
+        description="Render an upstream Logomaker demo figure.",
+    )
+    demo.add_argument("--name", choices=["fig1b", "fig1c", "fig1d", "fig1e", "fig1f", "logo"], default="fig1b", help="Demo figure name [fig1b].")
+    demo.add_argument("-o", "--output", required=True, help="Output figure path.")
+    demo.add_argument("--figsize", type=parse_figsize, default=(8.0, 2.5), metavar="W,H", help="Figure size in inches [8,2.5].")
+    demo.add_argument("--dpi", type=int, default=160, help="DPI for raster outputs [160].")
+    demo.set_defaults(func=cmd_demo)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

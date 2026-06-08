@@ -1,0 +1,50 @@
+[package]
+name = "logomaker"
+kind = "tool"
+version = "0.8.7"
+release = 1
+license = "Apache-2.0"
+main = "src/main.taf"
+
+[repository]
+url = "https://github.com/taffish/logomaker"
+
+[meta]
+domain = "bio"
+categories = ["visualization", "sequence-analysis", "motif-analysis", "Python"]
+keywords = ["Logomaker", "logomaker", "sequence-logo", "motif", "DNA", "RNA", "protein", "matplotlib"]
+description = "Logomaker 0.8.7 Python runtime with a small TAFFISH helper CLI for creating sequence-logo figures from matrices, aligned FASTA files, and upstream demo data."
+
+[command]
+name = "taf-logomaker"
+
+[runtime]
+pipe = true
+command_mode = true
+
+[container]
+image = "ghcr.io/taffish/logomaker:0.8.7-r1"
+dockerfile = "docker/Dockerfile"
+build_platforms = "linux/amd64,linux/arm64"
+
+[upstream]
+name = "Logomaker"
+type = "github"
+repo = "jbkinney/logomaker"
+homepage = "https://logomaker.readthedocs.io/"
+repository = "https://github.com/jbkinney/logomaker"
+release_url = "https://github.com/jbkinney/logomaker/tree/v0.8.7"
+downloads = "https://pypi.org/project/logomaker/0.8.7/; https://github.com/jbkinney/logomaker/archive/refs/tags/v0.8.7.tar.gz"
+version = "0.8.7"
+license = "MIT"
+citation = "Tareen A and Kinney JB. Logomaker: beautiful sequence logos in Python. Bioinformatics 36(7):2272-2274 (2020)."
+doi = "10.1093/bioinformatics/btz921"
+pmid = "31821414"
+watch = "tags"
+strip_prefix = "v"
+
+[smoke]
+backend = "docker"
+timeout = 180
+exist = ["logomaker", "python", "python3", "pip", "bash", "sh"]
+test = ["test \"$(python -c 'import importlib.metadata as md; print(md.version(\"logomaker\"))')\" = '0.8.7' && python -c 'import logomaker, matplotlib, numpy, pandas; import importlib.metadata as md; print(md.version(\"logomaker\"))' | grep -Fx '0.8.7' >/dev/null && logomaker --version | grep -Fx 'logomaker 0.8.7' >/dev/null", "logomaker --help | grep -F 'Create sequence logos with Logomaker' >/dev/null && logomaker matrix --help | grep -F 'Render a logo from a TSV matrix' >/dev/null && logomaker alignment --help | grep -F 'Render a logo from an aligned FASTA file' >/dev/null && logomaker demo --help | grep -F 'Render an upstream Logomaker demo figure' >/dev/null", "tmp=/tmp/taf-logomaker-matrix-$$; rm -rf \"$tmp\"; mkdir -p \"$tmp\"; printf 'pos\\tA\\tC\\tG\\tT\\n0\\t0.70\\t0.10\\t0.10\\t0.10\\n1\\t0.10\\t0.70\\t0.10\\t0.10\\n2\\t0.10\\t0.10\\t0.70\\t0.10\\n3\\t0.10\\t0.10\\t0.10\\t0.70\\n' > \"$tmp/matrix.tsv\"; logomaker matrix --input \"$tmp/matrix.tsv\" --output \"$tmp/logo.svg\" --matrix-type probability --color-scheme classic --title smoke; test -s \"$tmp/logo.svg\"; grep -F '<svg' \"$tmp/logo.svg\" >/dev/null; rm -rf \"$tmp\"", "tmp=/tmp/taf-logomaker-alignment-$$; rm -rf \"$tmp\"; mkdir -p \"$tmp\"; printf '>s1\\nACGTAC\\n>s2\\nACGTTC\\n>s3\\nACGTGC\\n>s4\\nACGTAC\\n' > \"$tmp/aln.fa\"; logomaker alignment --input \"$tmp/aln.fa\" --output \"$tmp/logo.png\" --to-type information --color-scheme classic; test -s \"$tmp/logo.png\"; rm -rf \"$tmp\"", "tmp=/tmp/taf-logomaker-demo-$$; rm -rf \"$tmp\"; mkdir -p \"$tmp\"; logomaker demo --name logo --output \"$tmp/demo.pdf\" >/tmp/taf-logomaker-demo.log 2>&1; test -s \"$tmp/demo.pdf\"; rm -rf \"$tmp\" /tmp/taf-logomaker-demo.log"]
