@@ -8,6 +8,10 @@ Logomaker draws sequence logos from character matrices or aligned FASTA sequence
 
 **[Installation](#installation) · [Quick Start](#quick-start) · [Usage](#usage) · [Inputs and Outputs](#inputs-and-outputs) · [Technical Details](#technical-details) · [Citation](#license-and-citation)**
 
+## What's Included
+
+**Logomaker 0.8.7** is available as a Python library and through the `logomaker` command-line helper. Give the helper name before its subcommand, as in `logomaker matrix`. To write your own plotting script, choose `python` after the launcher and use `import logomaker` in **Python 3.12.13**. Plotting is headless.
+
 ## Installation
 
 New to TAFFISH? [Install TAFFISH](https://github.com/taffish/taffish-docs/blob/main/en/quick-start.en.md#install-taffish) and prepare a supported container backend first.
