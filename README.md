@@ -2,9 +2,14 @@
 
 Logomaker draws sequence logos from character matrices or aligned FASTA sequences.
 
-> If you use TAFFISH in your research, please [cite the TAFFISH paper](https://doi.org/10.1093/bioinformatics/btag825).
+Logomaker is developed by the [Logomaker project](https://logomaker.readthedocs.io/). [TAFFISH](https://taffish.com) maintains this package and its container images.
 
-**TAFFISH Tool** · `logomaker` · `0.8.7-r1` · [Upstream](https://logomaker.readthedocs.io/) · [TAFFISH Hub](https://taffish.github.io/en/apps/logomaker/0.8.7-r1/)
+> If you find TAFFISH useful in your research, please [cite our paper](https://doi.org/10.1093/bioinformatics/btag825).
+
+**TAFFISH Tool** · `logomaker` · `0.8.7-r1`
+
+📖 **Documentation** — Find installation instructions and package help on [TAFFISH Hub](https://taffish.github.io/en/apps/logomaker/0.8.7-r1/).\
+📦 **Container images** — Available on [Docker Hub](https://hub.docker.com/r/taffish/logomaker) and [GHCR](https://github.com/taffish/logomaker/pkgs/container/logomaker).
 
 **[Installation](#installation) · [Quick Start](#quick-start) · [Usage](#usage) · [Inputs and Outputs](#inputs-and-outputs) · [Technical Details](#technical-details) · [Citation](#license-and-citation)**
 
